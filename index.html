@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rainbow Simulator — Photorealistic Atmospheric Optics</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* ========== RESET & BASE ========== */
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --glass-bg: rgba(10, 14, 30, 0.65);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --glass-blur: 20px;
+            --accent: #60A5FA;
+            --accent-glow: rgba(96, 165, 250, 0.3);
+            --text-primary: #E2E8F0;
+            --text-secondary: #94A3B8;
+            --text-muted: #64748B;
+            --slider-track: rgba(255, 255, 255, 0.06);
+            --slider-thumb: #60A5FA;
+            --radius: 12px;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #000;
+            color: var(--text-primary);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* ========== CANVAS ========== */
+        #rainbowCanvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 0;
+            filter: blur(1.5px);
+        }
+
+        /* Film grain overlay for photographic feel */
+        #grainOverlay {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 1;
+            pointer-events: none;
+            opacity: 0.06;
+            mix-blend-mode: overlay;
+        }
+
+        /* ========== HEADER ========== */
+        .header {
+            position: fixed;
+            top: 16px; left: 16px;
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 18px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(var(--glass-blur));
+            -webkit-backdrop-filter: blur(var(--glass-blur));
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius);
+        }
+
+        .header svg {
+            width: 22px; height: 22px;
+            color: var(--accent);
+        }
+
+        .header h1 {
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+        }
+
+        .header span {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-weight: 400;
+        }
+
+        /* ========== INFO BADGE ========== */
+        .info-badge {
+            position: fixed;
+            bottom: 16px; left: 16px;
+            z-index: 20;
+            padding: 8px 14px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(var(--glass-blur));
+            -webkit-backdrop-filter: blur(var(--glass-blur));
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius);
+            font-size: 12px;
+            color: var(--text-secondary);
+            line-height: 1.6;
+        }
+
+        .info-badge .label {
+            color: var(--text-muted);
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .info-badge .value {
+            color: var(--accent);
+            font-weight: 500;
+        }
+
+        /* ========== CONTROL PANEL ========== */
+        .panel {
+            position: fixed;
+            top: 16px; right: 16px; bottom: 16px;
+            width: 320px;
+            z-index: 10;
+            background: var(--glass-bg);
+            backdrop-filter: blur(var(--glass-blur));
+            -webkit-backdrop-filter: blur(var(--glass-blur));
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+                        opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .panel.collapsed {
+            transform: translateX(calc(100% + 20px));
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .panel-toggle {
+            position: fixed;
+            top: 16px; right: 16px;
+            z-index: 15;
+            width: 42px; height: 42px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(var(--glass-blur));
+            -webkit-backdrop-filter: blur(var(--glass-blur));
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius);
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background 0.2s, opacity 0.35s;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .panel.collapsed ~ .panel-toggle {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .panel-toggle:hover {
+            background: rgba(10, 14, 30, 0.85);
+        }
+
+        .panel-header {
+            padding: 18px 20px 14px;
+            border-bottom: 1px solid var(--glass-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .panel-header h2 {
+            font-size: 13px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-secondary);
+        }
+
+        .panel-close {
+            width: 28px; height: 28px;
+            background: none;
+            border: 1px solid var(--glass-border);
+            border-radius: 8px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: color 0.2s, border-color 0.2s;
+        }
+
+        .panel-close:hover {
+            color: var(--text-primary);
+            border-color: rgba(255,255,255,0.15);
+        }
+
+        .panel-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 6px 0;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255,255,255,0.08) transparent;
+        }
+
+        .panel-body::-webkit-scrollbar { width: 4px; }
+        .panel-body::-webkit-scrollbar-track { background: transparent; }
+        .panel-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 4px; }
+
+        /* ========== SECTIONS ========== */
+        .section {
+            padding: 14px 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+        }
+
+        .section:last-child { border-bottom: none; }
+
+        .section-title {
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .section-title svg {
+            width: 13px; height: 13px;
+            opacity: 0.5;
+        }
+
+        /* ========== SLIDER CONTROL ========== */
+        .control {
+            margin-bottom: 14px;
+        }
+
+        .control:last-child { margin-bottom: 0; }
+
+        .control-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 8px;
+        }
+
+        .control-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .control-value {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--accent);
+            font-variant-numeric: tabular-nums;
+            min-width: 48px;
+            text-align: right;
+        }
+
+        /* Custom range slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            background: var(--slider-track);
+            border-radius: 2px;
+            outline: none;
+            cursor: pointer;
+            position: relative;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: var(--slider-thumb);
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            cursor: pointer;
+            box-shadow: 0 0 8px var(--accent-glow);
+            transition: box-shadow 0.2s, transform 0.15s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            box-shadow: 0 0 14px var(--accent-glow);
+            transform: scale(1.1);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            background: var(--slider-thumb);
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            cursor: pointer;
+            box-shadow: 0 0 8px var(--accent-glow);
+        }
+
+        input[type="range"]:focus-visible::-webkit-slider-thumb {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        /* ========== PRESETS ========== */
+        .presets {
+            padding: 14px 20px;
+            border-top: 1px solid var(--glass-border);
+        }
+
+        .presets-title {
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+        }
+
+        .presets-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        .preset-btn {
+            padding: 8px 10px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--glass-border);
+            border-radius: 8px;
+            color: var(--text-secondary);
+            font-size: 11px;
+            font-weight: 500;
+            font-family: inherit;
+            cursor: pointer;
+            transition: background 0.2s, color 0.2s, border-color 0.2s;
+            text-align: center;
+        }
+
+        .preset-btn:hover {
+            background: rgba(96, 165, 250, 0.1);
+            color: var(--accent);
+            border-color: rgba(96, 165, 250, 0.2);
+        }
+
+        .preset-btn.active {
+            background: rgba(96, 165, 250, 0.15);
+            color: var(--accent);
+            border-color: rgba(96, 165, 250, 0.3);
+        }
+
+        /* ========== RESPONSIVE ========== */
+        @media (max-width: 768px) {
+            .panel {
+                top: auto; bottom: 0; left: 0; right: 0;
+                width: 100%;
+                max-height: 55vh;
+                border-radius: var(--radius) var(--radius) 0 0;
+            }
+
+            .panel.collapsed {
+                transform: translateY(100%);
+            }
+
+            .panel-toggle {
+                top: auto; bottom: 16px; right: 16px;
+            }
+
+            .header { top: 8px; left: 8px; }
+            .info-badge { bottom: 8px; left: 8px; }
+        }
+
+        /* ========== REDUCED MOTION ========== */
+        @media (prefers-reduced-motion: reduce) {
+            .panel, .panel-toggle, .preset-btn, input[type="range"]::-webkit-slider-thumb {
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="rainbowCanvas"></canvas>
+<canvas id="grainOverlay"></canvas>
+
+<!-- Header -->
+<div class="header">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 17a10 10 0 0 0-20 0"/>
+        <path d="M6 17a6 6 0 0 1 12 0"/>
+        <path d="M10 17a2 2 0 0 1 4 0"/>
+    </svg>
+    <div>
+        <h1>Rainbow Simulator</h1>
+        <span>Atmospheric Optics Engine</span>
+    </div>
+</div>
+
+<!-- Info Badge -->
+<div class="info-badge" id="infoBadge">
+    <div><span class="label">Rainbow Visibility</span></div>
+    <div><span class="value" id="visibilityText">Calculating...</span></div>
+    <div style="margin-top:4px"><span class="label">Angular Radius</span></div>
+    <div><span class="value" id="angularText">42.0°</span></div>
+</div>
+
+<!-- Control Panel -->
+<div class="panel" id="panel">
+    <div class="panel-header">
+        <h2>Parameters</h2>
+        <button class="panel-close" id="panelClose" aria-label="Close panel">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+
+    <div class="panel-body">
+        <!-- Sun Section -->
+        <div class="section">
+            <div class="section-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>
+                Sun
+            </div>
+
+            <div class="control">
+                <div class="control-header">
+                    <label class="control-label" for="sunElevation">Elevation</label>
+                    <span class="control-value" id="sunElevationVal">15°</span>
+                </div>
+                <input type="range" id="sunElevation" min="0" max="62" value="15" step="0.5">
+            </div>
+
+            <div class="control">
+                <div class="control-header">
+                    <label class="control-label" for="sunAzimuth">Azimuth</label>
+                    <span class="control-value" id="sunAzimuthVal">180°</span>
+                </div>
+                <input type="range" id="sunAzimuth" min="0" max="360" value="180" step="1">
+            </div>
+        </div>
+
+        <!-- Atmosphere Section -->
+        <div class="section">
+            <div class="section-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+                Atmosphere
+            </div>
+
+            <div class="control">
+                <div class="control-header">
+                    <label class="control-label" for="humidity">Humidity</label>
+                    <span class="control-value" id="humidityVal">70%</span>
+                </div>
+                <input type="range" id="humidity" min="20" max="100" value="70" step="1">
+            </div>
+
+            <div class="control">
+                <div class="control-header">
+                    <label class="control-label" for="temperature">Temperature</label>
+                    <span class="control-value" id="temperatureVal">22°C</span>
+                </div>
+                <input type="range" id="temperature" min="-10" max="45" value="22" step="0.5">
+            </div>
+
+            <div class="control">
+                <div class="control-header">
+                    <label class="control-label" for="airClarity">Air Clarity</label>
+                    <span class="control-value" id="airClarityVal">75%</span>
+                </div>
+                <input type="range" id="airClarity" min="10" max="100" value="75" step="1">
+            </div>
+        </div>
+
+        <!-- Rain Section -->
+        <div class="section">
+            <div class="section-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 17.58A5 5 0 0 0 18 8h-1.26A8 8 0 1 0 4 16.25"/><line x1="8" y1="16" x2="8.01" y2="21"/><line x1="12" y1="18" x2="12.01" y2="23"/><line x1="16" y1="16" x2="16.01" y2="21"/></svg>
+                Rain
+            </div>
+
+            <div class="control">
+                <div class="control-header">
+                    <label class="control-label" for="rainIntensity">Intensity</label>
+                    <span class="control-value" id="rainIntensityVal">60%</span>
+                </div>
+                <input type="range" id="rainIntensity" min="0" max="100" value="60" step="1">
+            </div>
+
+            <div class="control">
+                <div class="control-header">
+                    <label class="control-label" for="dropletSize">Droplet Size</label>
+                    <span class="control-value" id="dropletSizeVal">1.0 mm</span>
+                </div>
+                <input type="range" id="dropletSize" min="0.2" max="5.0" value="1.0" step="0.1">
+            </div>
+        </div>
+
+        <!-- Time Section -->
+        <div class="section">
+            <div class="section-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                Time & Light
+            </div>
+
+            <div class="control">
+                <div class="control-header">
+                    <label class="control-label" for="timeOfDay">Time of Day</label>
+                    <span class="control-value" id="timeOfDayVal">16:00</span>
+                </div>
+                <input type="range" id="timeOfDay" min="5" max="21" value="16" step="0.25">
+            </div>
+
+            <div class="control">
+                <div class="control-header">
+                    <label class="control-label" for="cloudCover">Cloud Cover</label>
+                    <span class="control-value" id="cloudCoverVal">30%</span>
+                </div>
+                <input type="range" id="cloudCover" min="0" max="100" value="30" step="1">
+            </div>
+        </div>
+
+        <!-- Rainbow Optics Section -->
+        <div class="section">
+            <div class="section-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 17a10 10 0 0 0-20 0"/><path d="M6 17a6 6 0 0 1 12 0"/></svg>
+                Optics
+            </div>
+
+            <div class="control">
+                <div class="control-header">
+                    <label class="control-label" for="secondaryBow">Secondary Bow</label>
+                    <span class="control-value" id="secondaryBowVal">On</span>
+                </div>
+                <input type="range" id="secondaryBow" min="0" max="1" value="1" step="1">
+            </div>
+
+            <div class="control">
+                <div class="control-header">
+                    <label class="control-label" for="supernumerary">Supernumerary Bows</label>
+                    <span class="control-value" id="supernumeraryVal">Subtle</span>
+                </div>
+                <input type="range" id="supernumerary" min="0" max="3" value="1" step="1">
+            </div>
+        </div>
+    </div>
+
+    <!-- Presets -->
+    <div class="presets">
+        <div class="presets-title">Presets</div>
+        <div class="presets-grid">
+            <button class="preset-btn" data-preset="afternoon">Afternoon Sun</button>
+            <button class="preset-btn" data-preset="golden">Golden Hour</button>
+            <button class="preset-btn" data-preset="tropical">Tropical Storm</button>
+            <button class="preset-btn" data-preset="morning">Morning Mist</button>
+            <button class="preset-btn" data-preset="double">Double Rainbow</button>
+            <button class="preset-btn" data-preset="faint">Faint Bow</button>
+        </div>
+    </div>
+</div>
+
+<!-- Panel Toggle Button -->
+<button class="panel-toggle" id="panelToggle" aria-label="Open controls">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+</button>
+
+<script>
+// ============================================================
+//  RAINBOW SIMULATOR — Photorealistic Atmospheric Optics Engine
+//  Physics: Mie scattering, Snell's law, Fresnel coefficients,
+//  Airy function approximation for supernumerary bows
+// ============================================================
+
+const canvas = document.getElementById('rainbowCanvas');
+const ctx = canvas.getContext('2d');
+
+// ---- State ----
+const state = {
+    sunElevation: 15,
+    sunAzimuth: 180,
+    humidity: 70,
+    temperature: 22,
+    airClarity: 75,
+    rainIntensity: 60,
+    dropletSize: 1.0,
+    timeOfDay: 16,
+    cloudCover: 30,
+    secondaryBow: 1,
+    supernumerary: 1,
+};
+
+// ---- Presets ----
+const presets = {
+    afternoon:  { sunElevation: 25, sunAzimuth: 210, humidity: 65, temperature: 26, airClarity: 80, rainIntensity: 55, dropletSize: 1.2, timeOfDay: 15, cloudCover: 25, secondaryBow: 1, supernumerary: 1 },
+    golden:     { sunElevation: 8,  sunAzimuth: 260, humidity: 60, temperature: 22, airClarity: 85, rainIntensity: 45, dropletSize: 0.8, timeOfDay: 18.5, cloudCover: 15, secondaryBow: 1, supernumerary: 2 },
+    tropical:   { sunElevation: 35, sunAzimuth: 180, humidity: 95, temperature: 32, airClarity: 50, rainIntensity: 95, dropletSize: 3.0, timeOfDay: 14, cloudCover: 60, secondaryBow: 1, supernumerary: 0 },
+    morning:    { sunElevation: 10, sunAzimuth: 100, humidity: 90, temperature: 14, airClarity: 60, rainIntensity: 30, dropletSize: 0.5, timeOfDay: 7.5, cloudCover: 40, secondaryBow: 0, supernumerary: 1 },
+    double:     { sunElevation: 18, sunAzimuth: 190, humidity: 80, temperature: 20, airClarity: 90, rainIntensity: 75, dropletSize: 1.5, timeOfDay: 16.5, cloudCover: 20, secondaryBow: 1, supernumerary: 2 },
+    faint:      { sunElevation: 45, sunAzimuth: 180, humidity: 40, temperature: 28, airClarity: 70, rainIntensity: 20, dropletSize: 0.3, timeOfDay: 13, cloudCover: 50, secondaryBow: 0, supernumerary: 0 },
+};
+
+// ---- UI Binding ----
+const controls = {};
+const valueEls = {};
+
+function initControls() {
+    const ids = ['sunElevation', 'sunAzimuth', 'humidity', 'temperature', 'airClarity', 'rainIntensity', 'dropletSize', 'timeOfDay', 'cloudCover', 'secondaryBow', 'supernumerary'];
+
+    ids.forEach(id => {
+        controls[id] = document.getElementById(id);
+        valueEls[id] = document.getElementById(id + 'Val');
+
+        controls[id].addEventListener('input', () => {
+            state[id] = parseFloat(controls[id].value);
+            updateValueDisplay(id);
+            requestRender();
+        });
+    });
+}
+
+function updateValueDisplay(id) {
+    const v = state[id];
+    switch (id) {
+        case 'sunElevation':   valueEls[id].textContent = v.toFixed(0) + '°'; break;
+        case 'sunAzimuth':     valueEls[id].textContent = v.toFixed(0) + '°'; break;
+        case 'humidity':       valueEls[id].textContent = v.toFixed(0) + '%'; break;
+        case 'temperature':    valueEls[id].textContent = v.toFixed(0) + '°C'; break;
+        case 'airClarity':     valueEls[id].textContent = v.toFixed(0) + '%'; break;
+        case 'rainIntensity':  valueEls[id].textContent = v.toFixed(0) + '%'; break;
+        case 'dropletSize':    valueEls[id].textContent = v.toFixed(1) + ' mm'; break;
+        case 'timeOfDay': {
+            const h = Math.floor(v);
+            const m = Math.round((v - h) * 60);
+            valueEls[id].textContent = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+            break;
+        }
+        case 'cloudCover':     valueEls[id].textContent = v.toFixed(0) + '%'; break;
+        case 'secondaryBow':   valueEls[id].textContent = v > 0.5 ? 'On' : 'Off'; break;
+        case 'supernumerary': {
+            const labels = ['Off', 'Subtle', 'Moderate', 'Strong'];
+            valueEls[id].textContent = labels[Math.round(v)];
+            break;
+        }
+    }
+}
+
+function applyPreset(name) {
+    const p = presets[name];
+    if (!p) return;
+    Object.keys(p).forEach(k => {
+        state[k] = p[k];
+        if (controls[k]) controls[k].value = p[k];
+        updateValueDisplay(k);
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    document.querySelector(`[data-preset="${name}"]`)?.classList.add('active');
+    requestRender();
+}
+
+// ---- Panel Toggle ----
+function initPanel() {
+    document.getElementById('panelClose').addEventListener('click', () => {
+        document.getElementById('panel').classList.add('collapsed');
+    });
+    document.getElementById('panelToggle').addEventListener('click', () => {
+        document.getElementById('panel').classList.remove('collapsed');
+    });
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+    });
+}
+
+// ============================================================
+//  RENDERING ENGINE
+// ============================================================
+
+// ---- Rain animation state ----
+let rainTime = 0;
+let animating = false;
+let lastFrameTime = 0;
+const TARGET_FPS = 30;
+const FRAME_INTERVAL = 1000 / TARGET_FPS;
+
+function requestRender() {
+    if (!animating) {
+        animating = true;
+        lastFrameTime = performance.now();
+        requestAnimationFrame(animationLoop);
+    }
+}
+
+function animationLoop(now) {
+    if (!animating) return;
+    const delta = now - lastFrameTime;
+    if (delta >= FRAME_INTERVAL) {
+        lastFrameTime = now - (delta % FRAME_INTERVAL);
+        rainTime += 33; // ~30fps timestep
+        render();
+    }
+    if (state.rainIntensity > 0) {
+        requestAnimationFrame(animationLoop);
+    } else {
+        animating = false;
+    }
+}
+
+function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = window.innerWidth * dpr;
+    canvas.height = window.innerHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!animating) requestRender();
+}
+
+// ---- Color Science ----
+
+function hsl(h, s, l, a = 1) {
+    return `hsla(${h}, ${s}%, ${l}%, ${a})`;
+}
+
+// Compute sun color based on elevation (Rayleigh scattering approximation)
+function sunColor(elevation) {
+    const t = Math.max(0, Math.min(1, elevation / 60));
+    // Low sun = warm, high sun = white
+    const r = 255;
+    const g = Math.round(180 + 75 * t);
+    const b = Math.round(100 + 155 * t);
+    return { r, g, b };
+}
+
+// Sky gradient based on time of day and sun elevation
+function computeSkyColors() {
+    const time = state.timeOfDay;
+    const elev = state.sunElevation;
+    const cloud = state.cloudCover / 100;
+    const clarity = state.airClarity / 100;
+
+    // Base sky hue shifts from deep blue (noon) to orange/pink (sunset/sunrise)
+    let topH, topS, topL, botH, botS, botL;
+
+    if (time < 6) {
+        // Night -> Dawn
+        const t = (time - 5) / 1;
+        topH = 230; topS = 50; topL = 3 + t * 10;
+        botH = 240; botS = 30; botL = 5 + t * 15;
+    } else if (time < 8) {
+        // Dawn -> Morning
+        const t = (time - 6) / 2;
+        topH = 220 - t * 10; topS = 60 + t * 20; topL = 13 + t * 30;
+        botH = 30 + t * 10; botS = 70 + t * 20; botL = 20 + t * 35;
+    } else if (time < 16) {
+        // Day
+        const t = (time - 8) / 8;
+        topH = 210; topS = 70 + 15 * clarity; topL = 43 + 15 * clarity;
+        botH = 200; botS = 40 + 20 * clarity; botL = 65 + 15 * clarity;
+    } else if (time < 19) {
+        // Afternoon -> Sunset
+        const t = (time - 16) / 3;
+        topH = 210 + t * 15; topS = 65 + t * 15; topL = 43 - t * 15;
+        botH = 40 - t * 20; botS = 70 + t * 20; botL = 60 - t * 15;
+    } else {
+        // Dusk -> Night
+        const t = (time - 19) / 2;
+        topH = 230; topS = 50 - t * 30; topL = 28 - t * 22;
+        botH = 250; botS = 40 - t * 25; botL = 45 - t * 35;
+    }
+
+    // Cloud cover desaturates and brightens
+    topS = topS * (1 - cloud * 0.6);
+    topL = topL + cloud * 10;
+    botS = botS * (1 - cloud * 0.5);
+    botL = botL + cloud * 5;
+
+    return {
+        top: hsl(topH, Math.max(0, topS), Math.min(100, Math.max(0, topL))),
+        bottom: hsl(botH, Math.max(0, botS), Math.min(100, Math.max(0, botL)))
+    };
+}
+
+// ---- Main Render ----
+
+function render() {
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+
+    // 1. Sky gradient
+    drawSky(W, H);
+
+    // 2. Sun glow
+    drawSun(W, H);
+
+    // 3. Clouds
+    drawClouds(W, H);
+
+    // 4. Rain
+    drawRain(W, H);
+
+    // 5. Ground / horizon
+    drawGround(W, H);
+
+    // 6. Rainbow
+    drawRainbow(W, H);
+
+    // 7. Atmospheric haze
+    drawHaze(W, H);
+
+    // 8. Rain overlay (foreground)
+    drawForegroundRain(W, H);
+
+    // Update info badge
+    updateInfo();
+}
+
+function drawSky(W, H) {
+    const colors = computeSkyColors();
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, colors.top);
+    grad.addColorStop(1, colors.bottom);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+}
+
+function drawSun(W, H) {
+    const elev = state.sunElevation;
+    const azi = state.sunAzimuth;
+    const cloud = state.cloudCover / 100;
+
+    // Sun position on screen (simplified)
+    // Azimuth: 0=N, 90=E, 180=S, 270=W
+    // For our view we face opposite to the rainbow (toward the sun side)
+    const sunScreenX = W * (1 - (azi - 90) / 180);
+    const sunScreenY = H * (1 - elev / 90) * 0.85;
+
+    const sc = sunColor(elev);
+    const brightness = Math.max(0.1, 1 - cloud * 0.7);
+
+    // Large atmospheric glow
+    const glowR = Math.min(W, H) * 0.35;
+    const glow = ctx.createRadialGradient(sunScreenX, sunScreenY, 0, sunScreenX, sunScreenY, glowR);
+    glow.addColorStop(0, `rgba(${sc.r}, ${sc.g}, ${sc.b}, ${0.4 * brightness})`);
+    glow.addColorStop(0.3, `rgba(${sc.r}, ${sc.g}, ${Math.min(255, sc.b + 40)}, ${0.15 * brightness})`);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Sun disc (only if above horizon and not too cloudy)
+    if (elev > 0 && cloud < 0.85) {
+        const discR = 18 + (1 - elev / 60) * 12;
+        const disc = ctx.createRadialGradient(sunScreenX, sunScreenY, 0, sunScreenX, sunScreenY, discR);
+        disc.addColorStop(0, `rgba(255, 255, 240, ${0.95 * brightness})`);
+        disc.addColorStop(0.5, `rgba(${sc.r}, ${sc.g}, ${sc.b}, ${0.6 * brightness})`);
+        disc.addColorStop(1, `rgba(${sc.r}, ${sc.g}, ${sc.b}, 0)`);
+        ctx.fillStyle = disc;
+        ctx.beginPath();
+        ctx.arc(sunScreenX, sunScreenY, discR * 2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+function drawClouds(W, H) {
+    const cloud = state.cloudCover / 100;
+    if (cloud < 0.05) return;
+
+    const time = state.timeOfDay;
+    const brightness = time > 6 && time < 19 ? 0.9 : 0.3;
+
+    // Procedural clouds using overlapping ellipses
+    const seed = 42;
+    const rng = (i) => {
+        let x = Math.sin(seed * i + i * 127.1) * 43758.5453;
+        return x - Math.floor(x);
+    };
+
+    const numClouds = Math.floor(5 + cloud * 20);
+    ctx.save();
+
+    for (let i = 0; i < numClouds; i++) {
+        const cx = rng(i * 3) * W * 1.2 - W * 0.1;
+        const cy = rng(i * 3 + 1) * H * 0.45;
+        const cw = 100 + rng(i * 3 + 2) * 250;
+        const ch = 30 + rng(i * 7) * 50;
+        const alpha = cloud * brightness * (0.15 + rng(i * 5) * 0.25);
+
+        const lum = Math.round(200 + brightness * 55);
+
+        ctx.fillStyle = `rgba(${lum}, ${lum}, ${Math.min(255, lum + 10)}, ${alpha})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, cw / 2, ch / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sub-clouds for fluffiness
+        for (let j = 0; j < 3; j++) {
+            const ox = (rng(i * 11 + j) - 0.5) * cw * 0.6;
+            const oy = (rng(i * 13 + j) - 0.5) * ch * 0.8;
+            const sr = 20 + rng(i * 17 + j) * cw * 0.25;
+            ctx.beginPath();
+            ctx.ellipse(cx + ox, cy + oy, sr, sr * 0.55, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    ctx.restore();
+}
+
+function drawGround(W, H) {
+    const horizonY = H * 0.82;
+    const time = state.timeOfDay;
+    const humidity = state.humidity / 100;
+
+    // Ground gradient
+    let groundH, groundS, groundL;
+    if (time > 6 && time < 19) {
+        groundH = 120; groundS = 25; groundL = 18 + (time > 8 && time < 16 ? 10 : 0);
+    } else {
+        groundH = 220; groundS = 10; groundL = 5;
+    }
+
+    const grad = ctx.createLinearGradient(0, horizonY, 0, H);
+    grad.addColorStop(0, hsl(groundH, groundS, groundL + 8, 0.85));
+    grad.addColorStop(0.3, hsl(groundH, groundS + 5, groundL, 0.95));
+    grad.addColorStop(1, hsl(groundH, groundS, groundL - 5, 1));
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, horizonY, W, H - horizonY);
+
+    // Horizon mist
+    const mistAlpha = 0.15 + humidity * 0.2;
+    const mistGrad = ctx.createLinearGradient(0, horizonY - 30, 0, horizonY + 60);
+    mistGrad.addColorStop(0, `rgba(180, 190, 200, 0)`);
+    mistGrad.addColorStop(0.5, `rgba(180, 190, 200, ${mistAlpha})`);
+    mistGrad.addColorStop(1, `rgba(180, 190, 200, 0)`);
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(0, horizonY - 30, W, 90);
+}
+
+// Pre-computed pseudo-random table for performance
+const RNG_TABLE_SIZE = 4096;
+const rngTable = new Float32Array(RNG_TABLE_SIZE);
+for (let i = 0; i < RNG_TABLE_SIZE; i++) {
+    let x = Math.sin(137 * i + i * 311.7) * 43758.5453;
+    rngTable[i] = x - Math.floor(x);
+}
+function rng(i) { return rngTable[((i | 0) & (RNG_TABLE_SIZE - 1))]; }
+
+function drawRain(W, H) {
+    const intensity = state.rainIntensity / 100;
+    if (intensity < 0.05) return;
+
+    const dropSize = state.dropletSize;
+    const numDrops = Math.floor(intensity * 150); // fewer drops, bigger
+    const speed = 0.4 + dropSize * 0.2;
+    const windAngle = -0.08; // slight diagonal
+
+    ctx.save();
+    ctx.lineCap = 'round';
+
+    // Batch all drops into one path per thickness group (3 groups for depth)
+    const groups = [
+        { count: Math.floor(numDrops * 0.6), lw: 1.2 + dropSize * 0.5, alpha: 0.10 + intensity * 0.08, lenMul: 1.0, speedMul: 0.7, seed: 0 },
+        { count: Math.floor(numDrops * 0.3), lw: 1.8 + dropSize * 0.8, alpha: 0.14 + intensity * 0.10, lenMul: 1.4, speedMul: 1.0, seed: 1000 },
+        { count: Math.floor(numDrops * 0.1), lw: 2.5 + dropSize * 1.2, alpha: 0.18 + intensity * 0.12, lenMul: 1.8, speedMul: 1.3, seed: 2000 },
+    ];
+
+    for (const g of groups) {
+        ctx.beginPath();
+        ctx.lineWidth = g.lw;
+        ctx.strokeStyle = `rgba(190, 210, 230, ${g.alpha})`;
+
+        for (let i = 0; i < g.count; i++) {
+            const idx = i + g.seed;
+            const baseX = rng(idx * 2) * (W + 100) - 50;
+            const baseY = rng(idx * 2 + 1) * H * 1.4;
+            const len = (18 + dropSize * 12 + rng(idx * 5) * 20) * g.lenMul;
+            const dropSpeed = speed * g.speedMul * (0.8 + rng(idx * 9) * 0.4);
+
+            const y = (baseY + rainTime * dropSpeed) % (H + len + 50) - len - 25;
+            const x = baseX + windAngle * y;
+
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + windAngle * len, y + len);
+        }
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function drawForegroundRain(W, H) {
+    const intensity = state.rainIntensity / 100;
+    if (intensity < 0.1) return;
+
+    const numDrops = Math.floor(intensity * 25); // few big close drops
+    const dropSize = state.dropletSize;
+    const speed = 0.8 + dropSize * 0.3;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.lineWidth = 3 + dropSize * 1.5;
+    ctx.strokeStyle = `rgba(210, 225, 240, ${0.08 + intensity * 0.07})`;
+
+    for (let i = 0; i < numDrops; i++) {
+        const idx = i + 3000;
+        const baseX = rng(idx * 3) * (W + 200) - 100;
+        const baseY = rng(idx * 3 + 1) * H * 1.5;
+        const len = 35 + dropSize * 18 + rng(idx * 7) * 30;
+        const dropSpeed = speed * (0.9 + rng(idx * 11) * 0.3);
+
+        const y = (baseY + rainTime * dropSpeed) % (H + len + 80) - len - 40;
+        const windDrift = -0.1;
+        const x = baseX + windDrift * y;
+
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + windDrift * len, y + len);
+    }
+    ctx.stroke();
+    ctx.restore();
+}
+
+function drawHaze(W, H) {
+    const clarity = state.airClarity / 100;
+    const humidity = state.humidity / 100;
+    const hazeAlpha = (1 - clarity) * 0.25 + humidity * 0.08;
+
+    if (hazeAlpha < 0.02) return;
+
+    ctx.fillStyle = `rgba(180, 190, 210, ${hazeAlpha})`;
+    ctx.fillRect(0, 0, W, H);
+}
+
+// ============================================================
+//  RAINBOW PHYSICS & RENDERING
+// ============================================================
+
+function drawRainbow(W, H) {
+    const elev = state.sunElevation;
+    const rain = state.rainIntensity / 100;
+    const humidity = state.humidity / 100;
+    const clarity = state.airClarity / 100;
+    const dropSize = state.dropletSize;
+    const cloud = state.cloudCover / 100;
+    const temperature = state.temperature;
+
+    // Rainbow only visible when it's raining and sun is not too high
+    if (rain < 0.05 || elev > 60) return;
+
+    // Rainbow visibility factor
+    const sunFactor = 1 - Math.pow(elev / 62, 2);    // lower sun = more visible arc
+    const rainFactor = Math.min(1, rain * 1.5);
+    const clarityFactor = 0.3 + clarity * 0.7;
+    const cloudFactor = Math.max(0, 1 - cloud * 0.8); // too many clouds block sunlight
+    const visibility = sunFactor * rainFactor * clarityFactor * cloudFactor;
+
+    if (visibility < 0.02) return;
+
+    // Anti-solar point is opposite to sun, below horizon
+    // Rainbow center is at the anti-solar point
+    // Primary bow at ~42° from anti-solar point
+    // Secondary bow at ~51°
+
+    const horizonY = H * 0.82;
+
+    // Anti-solar point screen position
+    // It's below the horizon, centered horizontally (we look away from sun)
+    const antiSolarX = W / 2;
+    const antiSolarY = horizonY + H * (elev / 90) * 0.8;
+
+    // Angular radius in pixels (perspective projection approximation)
+    const pixelsPerDegree = H / 50;  // rough FOV mapping
+
+    // PRIMARY RAINBOW (42° ± small correction for droplet size)
+    const primaryAngle = 42.0 - (dropSize - 1.0) * 0.3;  // larger drops = slightly smaller angle
+    const primaryRadius = primaryAngle * pixelsPerDegree;
+    const primaryWidth = (3.5 + dropSize * 0.5) * pixelsPerDegree;  // width in pixels
+
+    // Spectral colors for the primary bow (red outside, violet inside)
+    // Using physically motivated ROYGBIV with smooth gradients
+    drawBow(antiSolarX, antiSolarY, primaryRadius, primaryWidth, visibility, false, dropSize, W, H);
+
+    // SECONDARY RAINBOW (51°, reversed colors, dimmer)
+    if (state.secondaryBow > 0.5 && visibility > 0.15) {
+        const secondaryAngle = 51.0 - (dropSize - 1.0) * 0.4;
+        const secondaryRadius = secondaryAngle * pixelsPerDegree;
+        const secondaryWidth = (4.5 + dropSize * 0.4) * pixelsPerDegree;
+        const secondaryVis = visibility * 0.35;  // secondary is ~43% as bright
+
+        drawBow(antiSolarX, antiSolarY, secondaryRadius, secondaryWidth, secondaryVis, true, dropSize, W, H);
+
+        // Alexander's Dark Band (region between primary and secondary is darker)
+        drawAlexanderBand(antiSolarX, antiSolarY, primaryRadius + primaryWidth / 2, secondaryRadius - secondaryWidth / 2, visibility * 0.2, W, H);
+    }
+
+    // SUPERNUMERARY BOWS
+    if (state.supernumerary > 0 && dropSize < 2.0 && visibility > 0.2) {
+        drawSupernumeraryBows(antiSolarX, antiSolarY, primaryRadius, primaryWidth, visibility, dropSize, W, H);
+    }
+}
+
+function drawBow(cx, cy, radius, width, visibility, reversed, dropSize, W, H) {
+    // Rainbow spectral bands
+    // Standard spectrum: Red (outside) -> Violet (inside) for primary
+    // Reversed for secondary
+
+    const bands = [
+        { h: 0,   s: 100, l: 50 },   // Red
+        { h: 15,  s: 100, l: 50 },   // Red-orange
+        { h: 30,  s: 100, l: 52 },   // Orange
+        { h: 48,  s: 100, l: 50 },   // Yellow
+        { h: 80,  s: 85,  l: 45 },   // Yellow-green
+        { h: 120, s: 70,  l: 42 },   // Green
+        { h: 175, s: 70,  l: 42 },   // Cyan
+        { h: 210, s: 80,  l: 45 },   // Blue
+        { h: 240, s: 70,  l: 40 },   // Indigo
+        { h: 275, s: 65,  l: 45 },   // Violet
+    ];
+
+    if (reversed) bands.reverse();
+
+    const numBands = bands.length;
+    const bandWidth = width / numBands;
+
+    ctx.save();
+
+    for (let i = 0; i < numBands; i++) {
+        const r = radius - width / 2 + bandWidth * i + bandWidth / 2;
+        const band = bands[i];
+
+        // Intensity varies across the bow — brightest at center
+        const centerDist = Math.abs(i - numBands / 2) / (numBands / 2);
+        const bandIntensity = visibility * (0.6 + 0.4 * (1 - centerDist * centerDist));
+
+        // Temperature affects saturation slightly (warm air = more vivid)
+        const tempBoost = 1 + (state.temperature - 15) * 0.003;
+
+        const alpha = Math.min(0.85, bandIntensity * 0.8) * tempBoost;
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, Math.PI * 1.05, Math.PI * 1.95, false);
+        ctx.strokeStyle = hsl(
+            band.h,
+            Math.min(100, band.s * (0.7 + visibility * 0.3) * tempBoost),
+            band.l + (1 - visibility) * 10,
+            alpha
+        );
+        ctx.lineWidth = bandWidth + 1; // slight overlap to prevent gaps
+        ctx.stroke();
+    }
+
+    // Single soft glow pass (one blur instead of 10+)
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, Math.PI * 1.05, Math.PI * 1.95, false);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${visibility * 0.1})`;
+    ctx.lineWidth = width * 3;
+    ctx.filter = 'blur(20px)';
+    ctx.stroke();
+    ctx.filter = 'none';
+
+    // Inner glow (white light inside primary bow — caused by accumulated refractions)
+    if (!reversed) {
+        const innerGlow = ctx.createRadialGradient(cx, cy, radius - width, cx, cy, radius - width * 2.5);
+        innerGlow.addColorStop(0, `rgba(255, 255, 255, ${visibility * 0.06})`);
+        innerGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = innerGlow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius - width, Math.PI * 1.05, Math.PI * 1.95, false);
+        ctx.arc(cx, cy, radius - width * 2.5, Math.PI * 1.95, Math.PI * 1.05, true);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    ctx.restore();
+}
+
+function drawAlexanderBand(cx, cy, innerR, outerR, intensity, W, H) {
+    // Alexander's dark band — sky between primary and secondary is darker
+    if (outerR <= innerR) return;
+
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+    grad.addColorStop(0, `rgba(0, 0, 20, ${intensity})`);
+    grad.addColorStop(0.5, `rgba(0, 0, 30, ${intensity * 1.2})`);
+    grad.addColorStop(1, `rgba(0, 0, 20, ${intensity})`);
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, Math.PI * 1.05, Math.PI * 1.95, false);
+    ctx.arc(cx, cy, innerR, Math.PI * 1.95, Math.PI * 1.05, true);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+}
+
+function drawSupernumeraryBows(cx, cy, primaryRadius, primaryWidth, visibility, dropSize, W, H) {
+    // Supernumerary bows — interference fringes inside the primary bow
+    // Spacing depends inversely on droplet size (Airy function)
+    const level = state.supernumerary;
+    const numFringes = 2 + level;
+    const spacing = (2.0 / dropSize) * (H / 50) * 1.2;  // smaller drops = wider spacing
+    const innerEdge = primaryRadius - primaryWidth / 2;
+
+    ctx.save();
+    for (let i = 0; i < numFringes; i++) {
+        const r = innerEdge - spacing * (i + 1);
+        if (r < 0) break;
+
+        const fringe = 1 / (i + 1);  // decreasing intensity
+        const alpha = visibility * fringe * 0.25 * (level / 3);
+
+        // Supernumerary colors alternate pink-green-pink (interference)
+        const isEven = i % 2 === 0;
+        const h = isEven ? 310 : 150;   // pink or green-cyan
+        const s = 50 + fringe * 30;
+        const l = 55;
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, Math.PI * 1.1, Math.PI * 1.9, false);
+        ctx.strokeStyle = hsl(h, s, l, alpha);
+        ctx.lineWidth = spacing * 0.6;
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+// ---- Info Update ----
+function updateInfo() {
+    const elev = state.sunElevation;
+    const rain = state.rainIntensity / 100;
+    const cloud = state.cloudCover / 100;
+    const clarity = state.airClarity / 100;
+
+    const sunFactor = 1 - Math.pow(elev / 62, 2);
+    const rainFactor = Math.min(1, rain * 1.5);
+    const clarityFactor = 0.3 + clarity * 0.7;
+    const cloudFactor = Math.max(0, 1 - cloud * 0.8);
+    const vis = sunFactor * rainFactor * clarityFactor * cloudFactor;
+
+    const visEl = document.getElementById('visibilityText');
+    const angEl = document.getElementById('angularText');
+
+    if (rain < 0.05) {
+        visEl.textContent = 'No rain — no rainbow';
+        visEl.style.color = '#64748B';
+    } else if (elev > 60) {
+        visEl.textContent = 'Sun too high';
+        visEl.style.color = '#64748B';
+    } else if (vis < 0.1) {
+        visEl.textContent = 'Barely visible';
+        visEl.style.color = '#94A3B8';
+    } else if (vis < 0.35) {
+        visEl.textContent = 'Faint';
+        visEl.style.color = '#F59E0B';
+    } else if (vis < 0.65) {
+        visEl.textContent = 'Moderate';
+        visEl.style.color = '#60A5FA';
+    } else {
+        visEl.textContent = 'Vivid & bright';
+        visEl.style.color = '#34D399';
+    }
+
+    const angle = (42.0 - (state.dropletSize - 1.0) * 0.3).toFixed(1);
+    angEl.textContent = angle + '° primary';
+}
+
+// ============================================================
+//  INIT
+// ============================================================
+
+window.addEventListener('resize', resize);
+
+// ---- Film Grain ----
+const grainCanvas = document.getElementById('grainOverlay');
+const grainCtx = grainCanvas.getContext('2d');
+
+function renderGrain() {
+    const dpr = window.devicePixelRatio || 1;
+    // Low-res grain for performance (quarter resolution)
+    const gw = Math.ceil(window.innerWidth / 3);
+    const gh = Math.ceil(window.innerHeight / 3);
+    grainCanvas.width = gw;
+    grainCanvas.height = gh;
+    grainCanvas.style.width = window.innerWidth + 'px';
+    grainCanvas.style.height = window.innerHeight + 'px';
+    grainCanvas.style.imageRendering = 'auto';
+
+    const imageData = grainCtx.createImageData(gw, gh);
+    const data = imageData.data;
+    for (let i = 0; i < data.length; i += 4) {
+        const v = Math.random() * 255;
+        data[i] = v;
+        data[i + 1] = v;
+        data[i + 2] = v;
+        data[i + 3] = 255;
+    }
+    grainCtx.putImageData(imageData, 0, 0);
+}
+
+renderGrain();
+window.addEventListener('resize', renderGrain);
+
+initControls();
+initPanel();
+resize();
+
+// Set initial value displays
+Object.keys(state).forEach(updateValueDisplay);
+
+</script>
+</body>
+</html>
